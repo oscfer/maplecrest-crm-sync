@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<h2>All locations: how the latest refresh classified each one</h2>
+{% if not run %}<p>No refresh yet. Use "Refresh proposals" on the Proposals page.</p>{% else %}
+<p class="muted">Refresh #{{ run.id }}, {{ run.finished_at|local }}: {{ on_site }} website locations and {{ off_site }} Maplecrest
+ account{{ "s" if off_site != 1 }} in the CRM that {{ "are" if off_site != 1 else "is" }} not on the website. Confident matches need no change, so they never
+ appear as proposals; they are listed here with the account they matched and why.</p>
+<p>{% for key, title, _ in categories %}<a href="#cat-{{ key }}">{{ title }}</a> ({{ groups[key]|length }}){{ " · " if not loop.last }}{% endfor %}</p>
+<p><input class="tfilter" id="f-loc" data-for="table.loc" placeholder="Filter: name, city, account, outcome…"> <span class="muted" id="f-loc-n"></span>
+<span class="muted">Click a column header to sort inside each group.</span></p>
+{% for key, title, meaning in categories %}{% set rs = groups[key] %}
+<details class="grp" open id="cat-{{ key }}"><summary><b>{{ title }}</b> <span class="muted">({{ rs|length }})</span></summary>
+<p class="muted" style="margin:4px 0 8px">{{ meaning }}</p>
+{% if rs %}<table class="fixed sortable loc"><colgroup><col style="width:17%"><col style="width:11%"><col style="width:14%"><col style="width:22%"><col style="width:26%"><col style="width:10%"></colgroup><tr><th>Location</th><th>City</th><th>Outcome</th><th>Matched CRM account(s)</th><th data-nosort>Why</th><th>Proposal</th></tr>
+{% for r in rs %}<tr>
+ <td>{% if r.url %}<a href="{{ r.url }}" target="_blank" title="website page">{{ r.name }}</a>{% else %}{{ r.name }} <span class="muted">(CRM only)</span>{% endif %}</td>
+ <td>{{ r.city }}, {{ r.state }}</td>
+ <td>{{ r.label }}</td>
+ <td>{% for a in r.accounts %}<a href="/account/{{ a.account_id }}">{{ a.name }}</a> <code>{{ a.account_id }}</code>{{ "<br>"|safe if not loop.last }}{% else %}<span class="muted">none</span>{% endfor %}</td>
+ <td>{% for a in r.accounts %}{{ a.reasons|join("; ") }}{{ "<br>"|safe if not loop.last }}{% else %}<span class="muted">no account at this address</span>{% endfor %}</td>
+ <td data-v="{{ r.proposal.id if r.proposal else '' }}">{% if r.proposal %}<a href="/p/{{ r.proposal.id }}">#{{ r.proposal.id }}</a> <span class="st-{{ r.proposal.status }}">{{ r.proposal.status }}</span>{% elif r.outcome == "match" %}<span class="muted">none needed</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+</tr>{% endfor %}</table>{% else %}<p class="muted">None.</p>{% endif %}</details>
+{% endfor %}{% endif %}{% endblock %}

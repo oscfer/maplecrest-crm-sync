@@ -1,0 +1,4 @@
+# Line endings each system needs, whatever the checkout settings.
+*.sh text eol=lf
+*.command text eol=lf
+*.bat text eol=crlf

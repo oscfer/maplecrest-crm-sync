@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block body %}
+<h2>Findings: problems found that no proposal can settle</h2>
+<p class="muted">A finding is not a proposal: nothing is written to the CRM. Correct the CRM by hand, then open the finding and
+<b>Dismiss</b> it; it is not reported again. Two sources: what the <b>website</b> says (for example a community's administrator)
+and the <b>CRM's own data</b>; the second is checked after the website and never concerns an account the website
+checks matched or proposed to change.</p>
+<nav class="filters">{% for s, label in [("pending", "Open"), ("rejected", "Dismissed"), ("all", "All")] %}
+<a href="/findings?status={{ s }}" {% if s == status %}style="font-weight:700"{% endif %}>{{ label }}{% if s != "all" %} ({{ counts.get(s, 0) }}){% endif %}</a>{% endfor %}</nav>
+{% if rows %}<p><input class="tfilter" id="f-find" data-for="table.findings" placeholder="Filter: kind, account, contact…"> <span class="muted" id="f-find-n"></span></p>{% endif %}
+<table class="sortable findings"><tr><th>#</th><th>Source</th><th>Kind of finding</th><th>What</th><th>Account</th><th>Status</th></tr>
+{% for p in rows %}<tr><td data-v="{{ p.id }}">{{ p.id }}</td><td>{{ p.source }}</td><td>{{ p.check_label }}</td><td><a href="/p/{{ p.id }}">{{ p.title }}</a></td>
+<td>{% set a = p.operations[0].account_id %}{% if a %}<a href="/account/{{ a }}">{{ a }}</a>{% endif %}</td>
+<td class="st-{{ p.status }}">{{ "open" if p.status == "pending" else "dismissed" if p.status == "rejected" else p.status }}</td></tr>
+{% else %}<tr><td colspan="6">{{ "No open findings." if status == "pending" else "Nothing here." }}</td></tr>{% endfor %}</table>
+<script>
+// The order on screen when a finding is opened, for Previous / Next on its page (this tab only).
+document.querySelector("table.findings").addEventListener("click", e => {
+  if (!e.target.closest("a[href^='/p/']")) return;
+  const ids = [...document.querySelectorAll("table.findings a[href^='/p/']")].map(a => +a.getAttribute("href").split("/")[2]);
+  sessionStorage.setItem("mc-list-findings", JSON.stringify({status: {{ status|tojson }}, ids: [...new Set(ids)], back: location.pathname + location.search}));
+});
+</script>
+{% endblock %}

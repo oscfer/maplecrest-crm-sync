@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block body %}
+<h2>Changes since {{ snapshot_date }} ({{ rows|length }} accounts)</h2>
+<p>{% if mode == "simulate" %}Every simulated CRM account that differs from the CRM the simulation started from (read on {{ seed_time }}){% else %}Every CRM account that differs from the CRM as saved on {{ snapshot_date }}, before any change{% endif %} (ignoring updated_at). <span class="muted">Saved copy: <code>{{ snapshot_name }}</code></span></p>
+{% if rows %}<p><input class="tfilter" id="f-diff" data-for="table.diff" placeholder="Filter: name, field, value…"> <span class="muted" id="f-diff-n"></span>
+<span class="muted">By name; click a column header to sort.</span></p>{% endif %}
+<table class="sortable diff"><tr><th>Account</th><th>Name</th><th>Change</th></tr>
+{% for r in rows %}<tr><td><a href="/account/{{ r.a.account_id }}">{{ r.a.account_id }}</a></td><td>{{ r.a.name }}</td>
+<td data-v="{{ ' created' if r.new else r.changes|join(', ') }}">{% if r.new %}<b>created</b> under {{ r.a.parent_name or r.a.parent_id }}{% else %}
+ {% for k, (old, new) in r.changes.items() %}<div><code>{{ k }}</code>: <span class="old">{{ old }}</span> → <span class="chg" style="white-space:pre-wrap">{{ new }}</span></div>{% endfor %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="3">No differences: nothing has changed since {{ snapshot_date }}.</td></tr>{% endfor %}</table>
+<h3>Contacts ({{ contact_rows|length }} changed or added)</h3>
+<table class="sortable"><tr><th>Contact</th><th>Name</th><th>Account</th><th>Change</th></tr>
+{% for r in contact_rows %}<tr><td>{{ r.c.contact_id }}</td><td>{{ r.c.name }}</td><td><a href="/account/{{ r.c.account_id }}">{{ r.c.account_id }}</a></td>
+<td>{% if r.new %}<b>added</b>{% if r.c.title %} ({{ r.c.title }}){% endif %}{% else %}
+ {% for k, (old, new) in r.changes.items() %}<div><code>{{ k }}</code>: <span class="old">{{ old }}</span> → <span class="chg">{{ "(empty)" if new == "" else new }}</span></div>{% endfor %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">No contact differences.</td></tr>{% endfor %}</table>
+{% endblock %}

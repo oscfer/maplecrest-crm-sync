@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="/">← all proposals</a></p>
+{% if not a %}<p>Account not found.</p>{% else %}
+<h2>Resolve: {{ a.name }} <code>{{ a.account_id }}</code> <span class="kind">{{ a.status }}</span></h2>
+{% if not why %}
+<div class="warn">Nothing to resolve: this account is not flagged Needs Review and has no open "not on website" item
+ (it may already be Inactive, a duplicate, a change of ownership, or no longer under Maplecrest).</div>
+{% else %}
+<p>{{ a.billing_street }}, {{ a.billing_city }}, {{ a.billing_state }} {{ a.billing_zip }} · phone {{ a.phone or "—" }} ·
+ revenue ${{ "{:,}".format(a.lifetime_revenue or 0) }} · outstanding accounts receivable ${{ "{:,}".format(a.outstanding_ar or 0) }}</p>
+<p class="muted">This location is no longer on the Maplecrest website. Find out what happened (call the facility, the state
+ license lookup, news), then choose. Your choice becomes a proposal that you check and approve like any other; nothing is written yet.</p>
+{% if decision == "chow" %}<div class="warn">Revenue and outstanding accounts receivable are both above zero: if it was sold, the
+ change of ownership procedure keeps this account exactly as it is (status included) and only sets <code>chow_current_account</code>.</div>{% endif %}
+
+<form method="post" action="/resolve/{{ a.account_id }}" id="resolveform" class="card"><input type="hidden" name="page_mode" value="{{ mode }}">
+ <p><b>What happened?</b></p>
+ <label><input type="radio" name="outcome" value="closed"> Closed: the facility shut down → status Inactive</label><br>
+ <label><input type="radio" name="outcome" value="sold"> Sold: another company runs it now</label><br>
+ {% if a.status == "Needs Review" %}<label><input type="radio" name="outcome" value="active"> Still Maplecrest: the website is just missing it → status back to Active</label><br>
+ {% else %}<p class="muted">Still Maplecrest? Then nothing needs to change: reject the item on its proposal page (you can add the reason as a note).</p>{% endif %}
+
+ <div id="soldbox" hidden style="margin:10px 0 0 22px">
+  <label>New owner (parent company account)
+   <select name="new_parent_id" id="new_parent_id"><option value="">— choose —</option>
+   {% for p in parents %}<option value="{{ p.account_id }}">{{ p.name }} ({{ p.account_id }})</option>{% endfor %}</select></label><br>
+  <label>The facility's account under the new owner, if it already exists
+   <select name="existing_id" id="existing_id"><option value="">No existing account: {{ "create one under the new owner" if decision == "chow" else "move this account to the new owner" }}</option>
+   {% for f in facilities %}<option value="{{ f.account_id }}" data-parent="{{ f.parent_id }}">{{ f.name }}: {{ f.billing_street }}, {{ f.billing_city }}, {{ f.billing_state }} ({{ f.account_id }})</option>{% endfor %}</select></label><br>
+  {% if decision == "chow" %}<label id="namebox">Name for the new account <input name="new_name" value="{{ a.name }}" size="40"></label>{% endif %}
+ </div>
+
+ <p><label>How do you know? (goes into the account's note) <br><input name="reason" size="80" placeholder="e.g. called the facility on …; state license shows …"></label></p>
+ <p id="formerr" class="bad" hidden></p>
+ <button class="approve">Save as a proposal</button>
+</form>
+<script>
+(function () {
+  const f = document.getElementById("resolveform"), sold = document.getElementById("soldbox");
+  const parent = document.getElementById("new_parent_id"), existing = document.getElementById("existing_id");
+  const err = document.getElementById("formerr");
+  const outcome = () => (f.querySelector("input[name=outcome]:checked") || {}).value;
+  function sync() {
+    sold.hidden = outcome() !== "sold";
+    // Only the facilities under the chosen new owner can be picked.
+    [...existing.options].forEach(o => { if (o.value) o.hidden = o.dataset.parent !== parent.value; });
+    if (existing.selectedOptions[0] && existing.selectedOptions[0].hidden) existing.value = "";
+    const nb = document.getElementById("namebox"); if (nb) nb.hidden = !!existing.value;
+  }
+  f.addEventListener("change", sync); sync();
+  f.addEventListener("submit", e => {
+    // A submit that would leave the account undecided is not valid.
+    let m = "";
+    if (!outcome()) m = "Choose what happened.";
+    else if (outcome() === "sold" && !parent.value) m = "Sold: choose the new owner's parent company account.";
+    else if (outcome() !== "sold" && !f.reason.value.trim()) m = "Say how you know (the reason goes into the account's note).";
+    if (m) { e.preventDefault(); err.textContent = m; err.hidden = false; }
+  });
+})();
+</script>
+{% endif %}{% endif %}{% endblock %}

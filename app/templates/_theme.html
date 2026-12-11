@@ -1,0 +1,14 @@
+<script>
+// Theme: "system" (follow the computer), "light" or "dark"; remembered in this browser.
+(function () {
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  const choice = () => localStorage.getItem("theme") || "system";
+  const paint = () => document.documentElement.dataset.theme =
+    choice() === "system" ? (media.matches ? "dark" : "light") : choice();
+  paint();
+  media.addEventListener("change", paint);
+  window.setTheme = v => { localStorage.setItem("theme", v); paint(); };
+  document.addEventListener("DOMContentLoaded", () =>
+    document.querySelectorAll("select.theme").forEach(s => s.value = choice()));
+})();
+</script>

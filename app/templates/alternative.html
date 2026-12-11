@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="/p/{{ p.id }}">← back to proposal #{{ p.id }}</a></p>
+<h2>Reject with an alternative: {{ p.title }}</h2>
+<p class="muted">Choose another fix. Proposal #{{ p.id }} is rejected and your choice becomes a new proposal, checked again
+ just before writing and approved like any other. Nothing is written now.</p>
+{% if msg %}<div class="warn">{{ msg }}</div>{% endif %}
+<form method="post" action="/p/{{ p.id }}/alternative" class="card"><input type="hidden" name="page_mode" value="{{ mode }}">
+
+{% if o.survivors|length > 1 %}
+<p><b>Which account survives?</b> <span class="muted">The others become its duplicates (Inactive).</span></p>
+{% for a in o.survivors %}<label><input type="radio" name="survivor" value="{{ a.account_id }}">
+ {{ a.name }} <code>{{ a.account_id }}</code>: {{ a.parent_name or "no parent" }} · {{ a.status }} · revenue ${{ "{:,}".format(a.lifetime_revenue or 0) }}
+ · receivables ${{ "{:,}".format(a.outstanding_ar or 0) }}</label><br>{% endfor %}
+<label><input type="radio" name="survivor" value="" checked> as proposed</label>
+{% endif %}
+
+{% if p.kind == "create" %}
+<p><b>Is this community already in the CRM?</b> <span class="muted">Then that account is updated instead of creating a new one.</span></p>
+<select name="existing"><option value="">No: create the new account, as proposed</option>
+{% for a in o.existing %}<option value="{{ a.account_id }}">{{ a.name }}: {{ a.billing_street }}, {{ a.billing_city }}, {{ a.billing_state }} ({{ a.parent_name or "no parent" }}, {{ a.account_id }})</option>{% endfor %}</select>
+{% endif %}
+
+{% if o.sop %}
+<p><b>Wrong parent:</b> {{ "change of ownership" if o.sop == chow else "re-parent" }}. <span class="muted">The change of ownership procedure decides this from the surviving account's revenue and receivables; it cannot be overruled here. If you choose another surviving account, the procedure is applied to that one.</span></p>
+{% endif %}
+
+{% if o.fields %}
+<p><b>Values to write</b> <span class="muted">Untick a field to leave it as it is in the CRM; edit a value to write another one.</span></p>
+<table><tr><th>Write</th><th>Account</th><th>Field</th><th>CRM now</th><th>Value</th></tr>
+{% for f in o.fields %}<tr><td><input type="checkbox" name="w|{{ f.account_id }}|{{ f.field }}" value="1" checked></td>
+<td><code>{{ f.account_id }}</code></td><td><code>{{ f.field }}</code></td><td>{{ f.before if f.before is not none else "" }}</td>
+<td><input name="v|{{ f.account_id }}|{{ f.field }}" value="{{ f.value }}" size="36"></td></tr>{% endfor %}</table>
+{% endif %}
+
+<p><label><b>Why</b> (required; recorded with the rejection and on the new proposal)<br>
+<input name="reason" size="80" required></label></p>
+<button class="approve">Reject #{{ p.id }} and save this alternative</button>
+</form>
+{% endblock %}

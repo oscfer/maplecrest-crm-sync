@@ -1,0 +1,53 @@
+{% extends "crm_base.html" %}{% block body %}
+{% macro was(k) %}{% if marks and k in changes %} <span class="chgtag">changed</span><div class="was">{{ changes[k] if changes[k] not in (none, "") else "—" }}</div>{% endif %}{% endmacro %}
+<div class="crumb"><a href="/crm/accounts">Accounts</a> / {{ a.name }}</div>
+<h1>{{ a.name }} {% if a.created_by_candidate %}<span class="newtag">New</span>{% endif %}</h1>
+<p class="muted">{{ a.account_id }}</p>
+{% if marks and "name" in changes %}<p class="was">was: {{ changes["name"] }}</p>{% endif %}
+<div class="detailgrid">
+  <div class="field"><div class="lbl">Parent Account</div><div class="val">{% if a.parent_id %}<a href="/crm/accounts/{{ a.parent_id }}">{{ a.parent_name }}</a>{% else %}<span class="muted">—</span>{% endif %}{{ was("parent_name") }}</div></div>
+  <div class="field"><div class="lbl">Status</div><div class="val"><span class="status {{ a.status|replace(' ', '') }}">{{ a.status }}</span>{{ was("status") }}</div></div>
+  <div class="field"><div class="lbl">Care Type</div><div class="val">{{ a.care_type or "—" }}{{ was("care_type") }}</div></div>
+  <div class="field"><div class="lbl">Phone</div><div class="val">{{ a.phone or "—" }}{{ was("phone") }}</div></div>
+  <div class="field"><div class="lbl">Billing Street</div><div class="val">{{ a.billing_street or "—" }}{{ was("billing_street") }}</div></div>
+  <div class="field"><div class="lbl">Billing City / State / Zip</div><div class="val">{% if a.billing_city %}{{ a.billing_city }}, {{ a.billing_state }} {{ a.billing_zip }}{% else %}—{% endif %}{% if marks and ("billing_zip" in changes or "billing_city" in changes or "billing_state" in changes) %} <span class="chgtag">changed</span>{% endif %}</div></div>
+  <div class="field"><div class="lbl">Lifetime Revenue</div><div class="val">${{ "{:,}".format(a.lifetime_revenue or 0) }}{{ was("lifetime_revenue") }}</div></div>
+  <div class="field"><div class="lbl">Outstanding accounts receivable</div><div class="val"{% if (a.outstanding_ar or 0) > 0 %} class="owed"{% endif %}>${{ "{:,}".format(a.outstanding_ar or 0) }}{{ was("outstanding_ar") }}</div></div>
+  <div class="field"><div class="lbl">Change of ownership: current account</div><div class="val">{% if a.chow_current_account %}<a href="/crm/accounts/{{ a.chow_current_account }}">{{ names.get(a.chow_current_account, a.chow_current_account) }}</a>{% else %}<span class="muted">—</span>{% endif %}{{ was("chow_current_account") }}</div></div>
+  <div class="field"><div class="lbl">Duplicate Of</div><div class="val">{% if a.duplicate_of_account %}<a href="/crm/accounts/{{ a.duplicate_of_account }}">{{ names.get(a.duplicate_of_account, a.duplicate_of_account) }}</a>{% else %}<span class="muted">—</span>{% endif %}{{ was("duplicate_of_account") }}</div></div>
+  <div class="field"><div class="lbl">Note</div><div class="val">{{ a.note or "—" }}{{ was("note") }}</div></div>
+  <div class="field"><div class="lbl">Last Updated</div><div class="val">{{ a.updated_at }}</div></div>
+</div>
+
+{% if children %}
+<h2>Child accounts ({{ children|length }})</h2>
+<div class="tablebox"><table>
+  <thead><tr><th>Account Name</th><th>City</th><th>State</th><th>Care Type</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for x in children %}
+  <tr {% if marks and x.account_id in changed_children %}class="changed"{% endif %}>
+    <td><a href="/crm/accounts/{{ x.account_id }}">{{ x.name }}</a> {% if x.created_by_candidate %}<span class="newtag">New</span>{% endif %}{% if marks and x.account_id in changed_children %} <span class="chgtag">changed</span>{% endif %}</td>
+    <td>{{ x.billing_city }}</td><td>{{ x.billing_state }}</td><td>{{ x.care_type }}</td>
+    <td><span class="status {{ x.status|replace(' ', '') }}">{{ x.status }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if contacts %}
+<h2>Contacts ({{ contacts|length }})</h2>
+<div class="tablebox"><table>
+  <thead><tr><th>Name</th><th>Title</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for c in contacts %}
+  <tr>
+    <td>{{ c.name }} </td>
+    <td>{{ c.title or "—" }}</td><td>{{ c.email or "—" }}</td><td>{{ c.phone or "—" }}</td>
+    <td><span class="status {{ 'Active' if c.is_active else 'Inactive' }}">{{ 'Active' if c.is_active else 'Inactive' }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

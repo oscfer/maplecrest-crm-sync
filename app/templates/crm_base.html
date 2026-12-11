@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian CRM ({{ "SIMULATION" if mode == "simulate" else ("LIVE, WRITE MODE" if mode == "write" else ("SAVED COPY" if isolated else "LIVE, READ-ONLY")) }})</title>
+{% include "_theme.html" %}
+<style>
+  :root { color-scheme: light; --blue: #1b4f72; --link: #1b4f72; --bg: #eef1f4; --ink: #22303a; --line: #d5dce2; --muted: #64748b;
+    --panel: #fff; --th: #f7f9fa; --row-line: #e8edf1; --field-line: #eef2f5; --input-line: #b9c4cd; --livebar: #dfe7ee; --livebar-ink: #33424f;
+    --active-bg: #e2f2e6; --active: #1e6e46; --inactive-bg: #f1e4e4; --inactive: #9c3a3a; --review-bg: #f6ecd9; --review: #8a5a10;
+    --newtag-bg: #e8e4f5; --newtag: #5b3fa8; --chgtag-bg: #fff1c2; --chgtag: #7a5600; --was: #9c3a3a; --changed-row: #fffbea; --appnav: #2E5D50; }
+  :root[data-theme=dark] { color-scheme: dark; --blue: #1d3f58; --link: #8cc4ef; --bg: #15191d; --ink: #dde3e8; --line: #33404b; --muted: #93a3b3;
+    --panel: #1d2329; --th: #232b32; --row-line: #2a333b; --field-line: #2a333b; --input-line: #44525e; --livebar: #232b32; --livebar-ink: #c3cfd9;
+    --active-bg: #173a27; --active: #7fd49e; --inactive-bg: #44222a; --inactive: #f19a9a; --review-bg: #3e3119; --review: #e8c071;
+    --newtag-bg: #2f2850; --newtag: #c3b2f5; --chgtag-bg: #3d3416; --chgtag: #ecc96a; --was: #f19a9a; --changed-row: #2c2a18; --appnav: #1f3d35; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; font-size: 14px; }
+  .simbar { background: repeating-linear-gradient(45deg,#ffe08a,#ffe08a 12px,#ffd35c 12px,#ffd35c 24px); color: #4a3500; padding: 6px 20px; font-weight: 700; font-size: 13px; display: flex; gap: 18px; align-items: center; }
+  .simbar a { color: #4a3500; }
+  .livebar { background: var(--livebar); color: var(--livebar-ink); padding: 6px 20px; font-size: 13px; display: flex; gap: 18px; }
+  .livebar a { color: var(--livebar-ink); }
+  .topbar { background: var(--blue); color: #fff; padding: 10px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .topbar b { font-size: 15px; }
+  .topbar .ro { background: rgba(255,255,255,0.18); font-size: 11.5px; padding: 3px 10px; border-radius: 999px; }
+  .topbar a { color: #cfe3f3; text-decoration: none; font-size: 13px; }
+  .appnav { background: var(--appnav); padding: 6px 20px; display: flex; gap: 18px; align-items: center; font-size: 13px; }
+  .appnav a { color: #fff; text-decoration: none; } .appnav a.on { font-weight: 700; text-decoration: underline; }
+  .appnav span { color: #cfe3da; } .appnav .mode { margin-left: auto; background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 8px; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 22px 20px 70px; }
+  .searchrow { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  input[type=text], select { padding: 8px 11px; border: 1px solid var(--input-line); border-radius: 5px; font-size: 14px; background: var(--panel); color: var(--ink); }
+  button { padding: 8px 16px; background: var(--blue); color: #fff; border: 0; border-radius: 5px; font-size: 13.5px; cursor: pointer; }
+  .tablebox { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 9px 12px; border-bottom: 2px solid var(--line); white-space: nowrap; background: var(--th); }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--row-line); }
+  tr:last-child td { border-bottom: none; }
+  td a { color: var(--link); text-decoration: none; font-weight: 600; }
+  .status { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+  .status.Active { background: var(--active-bg); color: var(--active); }
+  .status.Inactive { background: var(--inactive-bg); color: var(--inactive); }
+  .status.NeedsReview { background: var(--review-bg); color: var(--review); }
+  .pager { margin-top: 14px; font-size: 13.5px; }
+  .pager a { margin-right: 14px; color: var(--link); }
+  .muted { color: var(--muted); }
+  .detailgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2px 30px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px 22px; }
+  .field { padding: 8px 0; border-bottom: 1px solid var(--field-line); }
+  .field .val a, .wrap a { color: var(--link); }
+  .field .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .field .val { font-size: 14.5px; margin-top: 2px; word-break: break-word; white-space: pre-wrap; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  h2 { font-size: 15px; margin: 26px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .crumb { font-size: 13px; margin-bottom: 8px; }
+  .crumb a { color: var(--link); text-decoration: none; }
+  .newtag { background: var(--newtag-bg); color: var(--newtag); font-size: 11px; border-radius: 3px; padding: 2px 7px; font-weight: 600; }
+  .chgtag { background: var(--chgtag-bg); color: var(--chgtag); font-size: 11px; border-radius: 3px; padding: 2px 7px; font-weight: 600; }
+  .was { color: var(--was); font-size: 12px; }
+  .val.owed { color: var(--inactive); font-weight: 600; }
+  tr.changed td { background: var(--changed-row); }
+  .appnav select { padding: 1px 4px; font-size: 12px; }
+  th a.hsort{color:inherit;text-decoration:none;display:block} th a.hsort:hover{text-decoration:underline} th a.hsort .arrow{opacity:.6;font-size:11px;margin-left:3px}
+</style>
+</head>
+<body>
+{% if mode == "simulate" %}
+<div class="simbar">SIMULATION: not the live CRM. Data = the CRM as read on {{ seed_time }} + every approval written so far to the local copy of the CRM programming interface.
+ <a href="/">← back to review app</a> <a href="/diff">changes since {{ snapshot_date }}</a>
+ <label style="font-weight:400"><input type="checkbox" {% if marks %}checked{% endif %} onchange="location.search=(this.checked?'marks=1':'marks=0')"> highlight changes</label></div>
+{% elif isolated %}
+<div class="livebar">The CRM as saved on {{ snapshot_date }}, before any change; read-only. Not the live CRM. <a href="/">← back to review app</a></div>
+{% elif mode == "write" %}
+<div class="livebar" style="background:#b3261e;color:#fff">WRITE MODE: the live CRM. Approvals in the review app write here; these pages only show it. <a href="/" style="color:#fff">← back to review app</a> <a href="/check" style="color:#fff">check the CRM</a></div>
+{% else %}
+<div class="livebar">The live CRM, read through its programming interface; read-only: nothing on these pages can change it. <a href="/">← back to review app</a> <a href="/check">check the CRM</a></div>
+{% endif %}
+<div class="topbar">
+  <b>Meridian CRM</b>
+  <span class="ro">{{ "Writable: approvals write here through the programming interface (simulation)" if mode == "simulate" else ("WRITE MODE: approvals in the review app write here through the programming interface" if mode == "write" else "Read only: nothing on these pages can change the CRM") }}</span>
+  <a href="/crm/accounts">Accounts</a>
+  <span class="muted" style="color:#9fb8ca; font-size:12px">{{ "Simulated CRM, writable" if mode == "simulate" else ("LIVE CRM, writes on" if mode == "write" else ("Saved copy, read-only" if isolated else "Live CRM, read-only")) }}</span>
+</div>
+<nav class="appnav">
+  <span>Review app:</span>
+  <a href="/">Proposals</a>
+  <a href="/locations">All locations</a>
+  <a href="/crm/accounts" class="on">{{ "Simulated CRM (approvals write here)" if mode == "simulate" else ("LIVE CRM (approvals WRITE here)" if mode == "write" else ("CRM as saved (read-only)" if isolated else "Live CRM (read-only)")) }}</a>
+  {% if live %}<a href="/check">Check the CRM</a>{% else %}<a href="/diff">Changes since {{ snapshot_date }}</a>{% endif %}
+  <a href="/findings">Findings{% if findings_open %} ({{ findings_open }}){% endif %}</a>
+  <a href="/audit">Audit log</a>
+  <span class="mode">mode: {{ mode }}</span>
+  <label style="color:#fff">Theme <select class="theme" onchange="setTheme(this.value)"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</nav>
+<div class="wrap">
+{% block body %}{% endblock %}
+</div>
+</body>
+</html>

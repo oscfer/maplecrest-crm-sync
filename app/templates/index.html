@@ -1,0 +1,124 @@
+{% extends "base.html" %}{% block body %}
+{% if mode == "simulate" %}
+<div style="display:flex;gap:10px;margin:8px 0">
+ <form method="post" action="/sim/apply-all" onsubmit="return confirm('Rehearsal: approve ALL pending proposals in the SIMULATED CRM at once, to see the end state. The live CRM is not touched, and in the real CRM each change is still approved one by one.')"><button class="approve" title="Rehearsal only: approves every pending proposal in the simulated CRM at once, to show the end state. Real changes are always approved one by one.">Rehearse: approve ALL in the simulation</button></form>
+ <a href="/sim/report" style="align-self:center">Last full-simulation report</a>
+ <form method="post" action="/sim/run"><input type="hidden" name="back" class="back" value="/?status={{ status }}&group={{ group }}&sort={{ sort }}&dir={{ dir }}&has={{ has|urlencode }}"><button title="Compares the website as saved with the simulated CRM again. Writes nothing; only approvals write.">Refresh proposals (writes nothing)</button></form>
+ <form method="post" action="/sim/reset" onsubmit="return confirm('Start the simulation again{{ '' if isolated else ' from the live CRM and website as they are now (read only)' }}? Simulated approvals are discarded.')"><input type="hidden" name="back" class="back" value="/?status={{ status }}&group={{ group }}&sort={{ sort }}&dir={{ dir }}&has={{ has|urlencode }}"><button>Reset simulation</button></form>
+</div>{% else %}
+<div style="display:flex;gap:10px;margin:8px 0;align-items:center">
+ <form method="post" action="/run" ><input type="hidden" name="back" class="back" value="/?status={{ status }}&group={{ group }}&sort={{ sort }}&dir={{ dir }}&has={{ has|urlencode }}"><button title="Reads the website and CRM. Writes nothing to the CRM.">Refresh proposals ({{ "writes nothing" if mode == "write" else "read-only" }})</button></form>
+ <span>{% if runs %}Last refresh: #{{ runs[0].id }}, {{ runs[0].finished_at|local or "running" }} ({{ runs[0].trigger or "?" }}){% else %}No proposals yet. Opening the app does not refresh them; use this button or the daily schedule.{% endif %}</span>
+</div>{% endif %}
+{% if categories|sum(attribute=2) %}<p class="cats">Website compared with the CRM (latest refresh):
+{% for key, title, n in categories %}<a href="/locations#cat-{{ key }}"><b>{{ n }}</b> {{ title[0]|lower ~ title[1:] }}</a>{{ " · " if not loop.last }}{% endfor %}.
+<span class="muted">Confident matches need no change, so they are not proposals; all four are listed on <a href="/locations">All locations</a>.</span></p>{% endif %}
+{% if waiting %}<div class="warn"><b>{{ waiting|length }} account{{ "s" if waiting|length != 1 }} flagged Needs Review, waiting for a person's decision:</b>
+{% for w in waiting %}<br>· {{ w.a.name }} ({{ w.a.billing_city }}, {{ w.a.billing_state }}):
+ {% if w.resolution %}<a href="/p/{{ w.resolution.id }}">resolution #{{ w.resolution.id }} waiting for approval</a>{% else %}<a href="/resolve/{{ w.a.account_id }}">Resolve…</a>{% endif %}{% endfor %}</div>{% endif %}
+<nav class="filters">
+{% for s in ["pending","applied","rejected","error","superseded","all"] %}
+ <a href="/?status={{ s }}&sort={{ sort }}&dir={{ dir }}&group={{ group }}&has={{ has|urlencode }}" {% if s==status %}style="font-weight:700"{% endif %}>{{ s }} ({{ counts[s] if s!="all" else counts.values()|sum }})</a>
+{% endfor %}
+</nav>
+<form method="get" action="/" class="groupbar">
+ <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}"><input type="hidden" name="has" value="{{ has }}">
+ <label>Group by <select name="group" onchange="this.form.submit()">{% for key, (label, _) in group_options.items() %}<option value="{{ key }}" {% if key == group %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+ {% if group != "none" %}<button type="button" onclick="document.querySelectorAll('details.grp').forEach(d=>d.open=true)">Expand all</button>
+ <button type="button" onclick="document.querySelectorAll('details.grp').forEach(d=>d.open=false)">Collapse all</button>{% endif %}
+ <span class="muted" id="count">{{ items|length }} proposal{{ "" if items|length == 1 else "s" }}</span>
+</form>
+<div class="changebar"><span>Show only proposals that:</span>
+{% for c in change_order %}{% set n = change_counts[c] %}{% if n %}<button type="button" class="tag{{ ' f' if c.startswith('Update ') }}" data-change="{{ c }}" aria-pressed="false">{{ c }} <span class="muted">{{ n }}</span></button>{% endif %}{% endfor %}
+<button type="button" id="clearchg" hidden>Show all</button></div>
+{% macro head() %}<colgroup><col style="width:5%"><col style="width:15%"><col style="width:22%"><col style="width:40%"><col style="width:7%"><col style="width:11%"></colgroup><tr>{% for key, label in [("id", "#"), ("type", "Type"), ("title", "Location"), ("changes", "Changes"), ("writes", "Writes"), ("status", "Status")] %}
+<th>{% if key == nosort %}<span title="Already grouped by {{ label }}">{{ label }}</span>{% else %}<a class="sort" data-key="{{ key }}" href="/?status={{ status }}&group={{ group }}&sort={{ key }}&dir={{ "desc" if sort == key and dir == "asc" else "asc" }}" title="Sort by {{ label }}">{{ label }} <span class="arrow">{% if sort == key %}{{ "▲" if dir == "asc" else "▼" }}{% else %}⇅{% endif %}</span></a>{% endif %}</th>{% endfor %}</tr>{% endmacro %}
+{% macro rows(ps) %}{% for p in ps %}
+<tr data-id="{{ p.id }}" data-type="{{ kind_order.index(p.kind) if p.kind in kind_order else 99 }}" data-title="{{ p.title|lower }}" data-changes="{{ p.changes_key }}" data-has="{{ p.changes|join('|') }}" data-writes="{{ p.operations|length }}" data-status="{{ p.status }}"><td>{{ p.id }}</td><td><span class="kind">{{ kind_labels.get(p.kind, p.kind) }}</span><br><span class="muted small">{{ p.source }}</span></td>
+<td><a href="/p/{{ p.id }}" title="{{ p.title }}">{{ p.location }}</a>{% if p.warnings %} <span title="Has warnings: see the proposal">⚠</span>{% endif %}</td>
+<td>{% for c in p.changes %}<span class="tag{{ ' f' if c.startswith('Update ') }}">{{ c }}</span>{% endfor %}</td>
+<td>{{ p.operations|length }}</td><td class="st-{{ p.status }}">{{ p.status }}</td></tr>
+{% else %}<tr><td colspan="6">Nothing here.</td></tr>{% endfor %}{% endmacro %}
+{% if group == "none" or not items %}
+<table class="fixed">{{ head() }}{{ rows(items) }}</table>
+{% else %}
+{% for label, ps in groups %}
+<details class="grp" open><summary><b>{{ label }}</b> <span class="muted gcount">({{ ps|length }})</span></summary>
+<table class="fixed">{{ head() }}{{ rows(ps) }}</table></details>
+{% endfor %}
+{% endif %}
+{% if runs %}<h4>Recent refreshes (pipeline runs)</h4><table><tr><th>Run</th><th>Started by</th><th>Finished</th><th>Status</th><th>Locations</th><th>Accounts</th><th>New proposals</th><th>Superseded</th><th>Message</th></tr>
+{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.trigger or "" }}</td><td>{{ r.finished_at|local }}</td><td>{{ r.status }}</td><td>{{ r.locations }}</td><td>{{ r.accounts }}</td><td>{{ r.new_proposals }}</td><td>{{ r.superseded }}</td><td>{{ r.message or "" }}</td></tr>{% endfor %}</table>{% endif %}
+<script>
+// Sort in the browser: no page reload. The address bar is updated so a reload keeps the order.
+(function () {
+  let sort = {{ sort|tojson }}, dir = {{ dir|tojson }};
+  let has = new Set(({{ has|tojson }} || "").split("|").filter(Boolean));
+  const num = {id: 1, type: 1, writes: 1};
+  function apply() {
+    document.querySelectorAll("table").forEach(t => {
+      const rows = [...t.querySelectorAll("tr[data-id]")];
+      if (!rows.length) return;
+      rows.sort((a, b) => {
+        let x = a.dataset[sort], y = b.dataset[sort];
+        if (num[sort]) { x = +x; y = +y; }
+        const c = x < y ? -1 : x > y ? 1 : 0;
+        return (dir === "desc" ? -c : c) || a.dataset.title.localeCompare(b.dataset.title);
+      });
+      rows.forEach(r => r.parentNode.appendChild(r));
+    });
+    document.querySelectorAll("a.sort").forEach(a => {
+      const on = a.dataset.key === sort;
+      a.querySelector(".arrow").textContent = on ? (dir === "asc" ? "▲" : "▼") : "⇅";
+    });
+    filter();
+    // Keep the view (sort + filter) in the address bar and in every link/form that comes back to this list.
+    const hs = [...has].join("|");
+    const keep = v => { v.searchParams.set("sort", sort); v.searchParams.set("dir", dir); v.searchParams.set("has", hs); return v; };
+    const u = keep(new URL(location.href)); u.searchParams.delete("msg");
+    history.replaceState(null, "", u);
+    document.querySelectorAll("nav.filters a").forEach(a => a.href = keep(new URL(a.href)));
+    document.querySelectorAll("input.back").forEach(i => { const v = keep(new URL(i.value, location.origin)); i.value = v.pathname + v.search; });
+    document.querySelectorAll("form.groupbar input[name=sort]").forEach(i => i.value = sort);
+    document.querySelectorAll("form.groupbar input[name=dir]").forEach(i => i.value = dir);
+    document.querySelectorAll("form.groupbar input[name=has]").forEach(i => i.value = hs);
+    // The order on screen, for Previous / Next on each proposal's page (this tab only).
+    const ids = [...new Set([...document.querySelectorAll("tr[data-id]:not([hidden])")].map(r => +r.dataset.id))];
+    sessionStorage.setItem("mc-list-proposals", JSON.stringify({status: {{ status|tojson }}, ids, back: u.pathname + u.search}));
+  }
+  // Filter: a proposal shows only if it makes every selected change.
+  function filter() {
+    let shown = new Set();
+    document.querySelectorAll("tr[data-id]").forEach(r => {
+      const mine = r.dataset.has.split("|");
+      const ok = [...has].every(c => mine.includes(c));
+      r.hidden = !ok;
+      if (ok) shown.add(r.dataset.id);
+    });
+    document.querySelectorAll("details.grp").forEach(d => {
+      const n = d.querySelectorAll("tr[data-id]:not([hidden])").length;
+      d.hidden = n === 0;
+      d.querySelector(".gcount").textContent = "(" + n + ")";
+    });
+    document.querySelectorAll(".changebar button[data-change]").forEach(b => b.setAttribute("aria-pressed", has.has(b.dataset.change)));
+    document.getElementById("clearchg").hidden = has.size === 0;
+    const c = document.getElementById("count");
+    if (c) c.textContent = shown.size + " proposal" + (shown.size === 1 ? "" : "s") + (has.size ? " (filtered)" : "");
+  }
+  document.querySelectorAll(".changebar button[data-change]").forEach(b => b.addEventListener("click", () => {
+    const c = b.dataset.change;
+    has.has(c) ? has.delete(c) : has.add(c);
+    apply();
+  }));
+  document.getElementById("clearchg").addEventListener("click", () => { has.clear(); apply(); });
+  document.querySelectorAll("a.sort").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    const k = a.dataset.key;
+    dir = (k === sort && dir === "asc") ? "desc" : "asc";
+    sort = k;
+    apply();
+  }));
+  apply();
+})();
+</script>
+{% endblock %}

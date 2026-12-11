@@ -1,0 +1,35 @@
+{% extends "crm_base.html" %}{% block body %}
+<h1>Accounts</h1>
+<p class="muted">{{ total }} records{% if q or city or state %} matching your filters{% endif %}{% if marks and (n_changed or n_new) %} · <span class="chgtag">{{ n_changed }} changed</span> <span class="newtag">{{ n_new }} new</span>{% endif %}</p>
+<form class="searchrow" method="get">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search account name">
+  <input type="text" name="city" value="{{ city }}" placeholder="City">
+  <input type="text" name="state" value="{{ state }}" placeholder="State" size="6">
+  <input type="hidden" name="marks" value="{{ 1 if marks else 0 }}"><input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+  <button type="submit">Search</button>
+  {% if q or city or state %}<a href="/crm/accounts" style="align-self:center;color:var(--link)">clear</a>{% endif %}
+</form>
+<div class="tablebox"><table>
+  {% set qs0 = "q=" ~ q|urlencode ~ "&city=" ~ city|urlencode ~ "&state=" ~ state|urlencode ~ "&marks=" ~ (1 if marks else 0) %}
+  <thead><tr>{% for key, label in [("name", "Account Name"), ("parent", "Parent Account"), ("city", "City"), ("state", "State"), ("care", "Care Type"), ("status", "Status")] %}
+   <th><a class="hsort" href="?{{ qs0 }}&sort={{ key }}&dir={{ 'desc' if sort == key and dir == 'asc' else 'asc' }}" title="Sort by {{ label }}">{{ label }} <span class="arrow">{% if sort == key %}{{ "▲" if dir == "asc" else "▼" }}{% else %}⇅{% endif %}</span></a></th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for a in rows %}
+  <tr {% if marks and a.account_id in changed %}class="changed"{% endif %}>
+    <td><a href="/crm/accounts/{{ a.account_id }}">{{ a.name }}</a> {% if a.created_by_candidate %}<span class="newtag">New</span>{% endif %}{% if marks and a.account_id in changed %} <span class="chgtag">changed</span>{% endif %}</td>
+    <td>{% if a.parent_id %}<a href="/crm/accounts/{{ a.parent_id }}" style="font-weight:400">{{ a.parent_name }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ a.billing_city }}</td>
+    <td>{{ a.billing_state }}</td>
+    <td>{{ a.care_type }}</td>
+    <td><span class="status {{ a.status|replace(' ', '') }}">{{ a.status }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="pager">
+  {% set qs = "q=" ~ q|urlencode ~ "&city=" ~ city|urlencode ~ "&state=" ~ state|urlencode ~ "&marks=" ~ (1 if marks else 0) ~ "&sort=" ~ sort ~ "&dir=" ~ dir %}
+  {% if page > 1 %}<a href="?{{ qs }}&page={{ page - 1 }}">&larr; Previous</a>{% endif %}
+  Page {{ page }} of {{ pages }}
+  {% if page < pages %}<a href="?{{ qs }}&page={{ page + 1 }}">Next &rarr;</a>{% endif %}
+</div>
+{% endblock %}

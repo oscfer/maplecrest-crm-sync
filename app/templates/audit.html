@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<h2>Audit log: every write to the CRM, and every rejection</h2>
+<p class="muted">A rejection (or a dismissed finding) writes nothing to the CRM; it is listed with its reason.</p>
+{% if rows %}<p><input class="tfilter" id="f-audit" data-for="table.audit" placeholder="Filter: account, action, value…"> <span class="muted" id="f-audit-n"></span>
+<span class="muted">Oldest first; click a column header to sort.</span></p>{% endif %}
+<table class="sortable audit"><tr><th>At</th><th>Proposal</th><th>Action</th><th>Account</th><th data-nosort>Before</th><th data-nosort>After</th></tr>
+{% for r in rows %}<tr><td data-v="{{ r.at }}">{{ r.at|local }}</td><td data-v="{{ r.proposal_id }}"><a href="/p/{{ r.proposal_id }}">#{{ r.proposal_id }}</a></td><td>{{ r.op }}</td>
+<td>{% if not r.account_id %}<span class="muted">—</span>{% elif r.op.startswith("contact-") %}contact {{ r.account_id }}{% else %}<a href="/account/{{ r.account_id }}">{{ r.account_id }}</a>{% endif %}</td>
+{% if r.op in ("reject", "dismiss") %}{% set resp = r.response|fromjson %}<td colspan="2">nothing written. {{ resp.title }}. Reason: {{ resp.reason or "none given" }}</td>
+{% else %}<td><code>{{ r.before }}</code></td><td><code>{{ r.after }}</code></td>{% endif %}</tr>
+{% else %}<tr><td colspan="6">No writes or rejections yet.</td></tr>{% endfor %}</table>
+{% endblock %}

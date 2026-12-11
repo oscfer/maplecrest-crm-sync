@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block body %}
+<h2>Full simulation report</h2>
+{% if not r %}
+<p>The simulation report is only available in simulate mode. Switch mode in the header.</p>
+{% else %}
+{% set sc = r.status_counts %}
+<div class="banner {{ 'chg' if not sc.error and not sc.pending else 'old' }}" style="font-weight:600">
+ Simulation so far: {{ sc.applied or 0 }} applied · {{ sc.rejected or 0 }} rejected · {{ sc.error or 0 }} failed · {{ sc.pending or 0 }} still pending.
+ {% if r.last_run %}Latest refresh (#{{ r.last_run.id }}, {{ r.last_run.finished_at|local }}): {{ r.last_run.new_proposals }} new proposals.{% endif %}
+ {% if not rows %}Nothing has been decided yet: use <b>Rehearse: approve ALL in the simulation</b> or approve proposals one by one.{% endif %}</div>
+
+<h3>End state compared with the starting point (the CRM as read on {{ seed_time }})</h3>
+<table style="width:auto"><tr><th></th><th>Starting point</th><th>After simulation</th></tr>
+{% for k, label in [("total","Accounts"),("under_maplecrest","Under Maplecrest"),("active","Active"),("inactive","Inactive"),("needs_review","Needs Review"),("chow_links","With chow_current_account"),("duplicates","With duplicate_of_account")] %}
+<tr><td>{{ label }}</td><td>{{ r.before[k] }}</td><td {% if r.before[k] != r.after[k] %}class="chg"{% endif %}>{{ r.after[k] }}</td></tr>{% endfor %}
+<tr><td>Accounts changed</td><td></td><td>{{ r.changed }}</td></tr>
+<tr><td>Accounts created</td><td></td><td>{{ r.created }}</td></tr>
+<tr><td>Writes in audit log</td><td></td><td>{{ r.audit_rows }}</td></tr>
+</table>
+<p><a href="/crm/accounts">Open the simulated CRM →</a> · <a href="/diff">Every change, field by field →</a> · <a href="/audit">Audit log →</a></p>
+
+<h3>Each proposal</h3>
+<p><input class="tfilter" id="f-rep" data-for="table.rep" placeholder="Filter: location, change, status…"> <span class="muted" id="f-rep-n"></span>
+<span class="muted">Click a column header to sort.</span></p>
+<table class="sortable rep">
+<tr><th>#</th><th>Type</th><th>Location</th><th>Changes</th><th>Writes</th><th>Status</th></tr>
+{% for x in rows %}<tr>
+ <td data-v="{{ x.id }}">{{ x.id }}</td>
+ <td data-v="{{ x.type_order }}"><span class="kind">{{ kind_labels.get(x.kind, x.kind) }}</span></td>
+ <td data-v="{{ x.location|lower }}"><a href="/p/{{ x.id }}" title="{{ x.title }}">{{ x.location }}</a></td>
+ <td data-v="{{ x.changes_key }}">{% for c in x.changes %}<span class="tag{{ ' f' if c.startswith('Update ') }}">{{ c }}</span>{% endfor %}</td>
+ <td data-v="{{ x.writes }}">{{ x.writes }}</td>
+ <td data-v="{{ x.status }}" class="st-{{ x.status }}">{{ x.status }}{% if x.status == "error" and x.error %}: {{ x.error }}{% endif %}</td>
+</tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

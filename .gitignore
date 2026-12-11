@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.claude/
+/data/
+
+# Copies pulled from the website and CRM stay on this computer (the first one is the starting copy)
+/snapshots/

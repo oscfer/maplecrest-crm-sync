@@ -1,0 +1,8 @@
+Daily refresh on Windows (Task Scheduler). Run this once in a Command Prompt on the SAME computer that runs
+the review app, so data\state.db (the decisions) carries over between runs. Replace C:\path\to with the
+real folder. The refresh only proposes; it never writes to the CRM.
+
+schtasks /Create /TN "Maplecrest CRM sync" /SC DAILY /ST 06:00 /F /TR "cmd /c cd /d C:\path\to\maplecrest-crm-sync && if not exist data\logs mkdir data\logs && .venv\Scripts\python.exe -m maplecrest run >> data\logs\pipeline.log 2>&1"
+
+Remove it:   schtasks /Delete /TN "Maplecrest CRM sync" /F
+Run it now:  schtasks /Run /TN "Maplecrest CRM sync"

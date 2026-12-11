@@ -1,0 +1,7 @@
+# Daily refresh on Linux (and macOS, which also has cron). Install with `crontab -e` on the SAME computer
+# that runs the review app, so data/state.db (the decisions) carries over between runs.
+# The refresh only proposes; it never writes to the CRM. Writes happen only when a person approves.
+# Replace /path/to with the real folder. `mkdir -p data/logs` first: if the log folder is missing the shell
+# cannot open the log file and never starts the refresh.
+# 06:00 every day:
+0 6 * * * cd /path/to/maplecrest-crm-sync && mkdir -p data/logs && .venv/bin/python -m maplecrest run >> data/logs/pipeline.log 2>&1

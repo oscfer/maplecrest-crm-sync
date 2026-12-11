@@ -1,0 +1,125 @@
+{% extends "base.html" %}{% block body %}
+{% if not p %}<p>Not found.</p>{% else %}
+<p>{% if p.kind == "finding" %}<a href="/findings" class="listback">← all findings</a>{% else %}<a href="/" class="listback">← all proposals</a>{% endif %}<span class="reviewnav" style="margin-left:1em"></span></p>
+<h2>{{ p.title }} <span class="kind">{{ kind_labels.get(p.kind, p.kind) }}</span> <span class="st-{{ p.status }}">{{ p.status }}</span></h2>
+{% for w in p.warnings %}<div class="warn">⚠ {{ w }}</div>{% endfor %}
+{% if p.status == "rejected" %}<div class="warn">{{ "Dismissed" if p.kind == "finding" else "Rejected" }} on {{ p.decided_at|local }}: {{ p.reason or "no reason given" }}</div>
+{% elif p.error %}<div class="warn">Last attempt: {{ p.error }}</div>{% endif %}
+
+<h3>Why</h3><ul>{% for s in p.summary %}<li>{{ s }}</li>{% endfor %}</ul>
+
+{% if rules_applied %}<h3>How this was decided</h3>
+<p class="muted">The rules this proposal applied, in order, why each rule is the way it is, and who decided it.</p>
+{% for key, r in rules_applied %}<div class="rule"><b>{{ r.title }}</b> <span class="by by-{{ r.decided_by }}">{{ decided_by[r.decided_by] }}</span>
+ <div>{{ r.rule }}</div><div class="muted">Why: {{ r.why }}</div>
+ {% set ladder = (p.evidence.survivor or {}).ladder %}
+ {% if key == "survivor_order" and ladder %}
+ <table class="ladder"><tr><th>Account</th>{% for label, _ in survivor_steps %}<th title="{{ survivor_steps[loop.index0][1] }}">{{ loop.index }}. {{ label }}</th>{% endfor %}<th>Result</th></tr>
+ {% for row in ladder %}<tr><td><a href="/account/{{ row.account_id }}">{{ row.name }}</a><br><code>{{ row.account_id }}</code></td>
+  {% for m in row.marks %}<td class="{{ 'ok' if m else 'muted' }}">{{ "✔" if m else "✘" }}</td>{% endfor %}<td class="muted">by id</td>
+  <td class="{{ 'ok' if row.result == 'survives' else '' }}"><b>{{ row.result }}</b></td></tr>{% endfor %}</table>
+ <ol class="steps">{% for label, why in survivor_steps %}<li><b>{{ label }}:</b> {{ why }}</li>{% endfor %}</ol>
+ <p class="muted">Each step decides only when every earlier step ties.</p>
+ {% endif %}</div>
+{% endfor %}{% endif %}
+
+<h3>{{ "What it is about (nothing is written)" if p.kind == "finding" else "Proposed writes (in order)" }}</h3>
+<table><tr><th>#</th><th>Action</th><th>Account</th><th>Field</th><th>Current</th><th>New</th></tr>
+{% for o in p.operations %}{% set i = loop.index %}
+ {% if o.op == "finding" %}
+  <tr><td>{{ i }}</td><td>nothing written</td><td>{% if o.account_id %}<a href="/account/{{ o.account_id }}">{{ o.account_id }}</a>{% endif %}</td><td colspan="3">finding: {{ o.check }}{% if o.contact_id %} (contact {{ o.contact_id }}){% endif %}</td></tr>
+ {% elif o.op == "create" %}
+  {% for k, v in o.fields.items() %}<tr>{% if loop.first %}<td rowspan="{{ o.fields|length }}">{{ i }}</td><td rowspan="{{ o.fields|length }}">create new account</td><td rowspan="{{ o.fields|length }}">(new{% if p.result.get(o.ref) %}: <a href="/account/{{ p.result[o.ref] }}">{{ p.result[o.ref] }}</a>{% endif %})</td>{% endif %}
+   <td>{{ k }}</td><td></td><td class="chg">{{ v }}</td></tr>{% endfor %}
+ {% elif o.op == "create_contact" %}
+  {% set fs = o.fields.items()|rejectattr(0, "equalto", "account_id")|list %}
+  {% for k, v in fs %}<tr>{% if loop.first %}<td rowspan="{{ fs|length }}">{{ i }}</td><td rowspan="{{ fs|length }}">add contact</td><td rowspan="{{ fs|length }}">on {% if o.account_id == "$new" %}the new account created above{% else %}<a href="/account/{{ o.account_id }}">{{ o.account_id }}</a>{% endif %}</td>{% endif %}
+   <td>{{ k }}</td><td></td><td class="chg">{{ v }}</td></tr>{% endfor %}
+ {% elif o.op == "update_contact" %}
+  {% for k, v in o.set.items() %}<tr>{% if loop.first %}<td rowspan="{{ o.set|length }}">{{ i }}</td><td rowspan="{{ o.set|length }}">update contact {{ o.contact_id }}</td><td rowspan="{{ o.set|length }}">on <a href="/account/{{ o.account_id }}">{{ o.account_id }}</a></td>{% endif %}
+   <td>{{ k }}</td><td class="old">{{ o.before.get(k) if o.before.get(k) is not none else "" }}</td><td class="chg">{{ "(empty)" if v == "" else v }}</td></tr>{% endfor %}
+ {% else %}
+  {% set rows = o.set|length + (1 if o.note else 0) %}
+  {% for k, v in o.set.items() %}<tr>{% if loop.first %}<td rowspan="{{ rows }}">{{ i }}</td><td rowspan="{{ rows }}">update</td><td rowspan="{{ rows }}"><a href="/account/{{ o.account_id }}">{{ o.account_id }}</a></td>{% endif %}
+   <td>{{ k }}</td><td class="old">{{ o.before.get(k) or "" }}</td><td class="chg">{{ "(the new account created above)" if v == "$new" else v }}</td></tr>{% endfor %}
+  {% if o.note %}<tr><td>note (appended)</td><td></td><td class="chg">{{ o.note }}</td></tr>{% endif %}
+ {% endif %}
+{% endfor %}</table>
+
+{% set orphan = p.kind in ("orphan-review", "orphan-decide") %}
+{% set acct = (p.evidence.account or {}).account_id %}
+{% if p.status in ("pending", "error") %}
+<div style="margin:16px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+ {% if p.kind == "finding" and p.evidence.check == "contact_shared_email" %}
+ {% for c in p.evidence.contacts %}<form method="post" action="/p/{{ p.id }}/keep-email"><input type="hidden" name="page_mode" value="{{ mode }}"><input type="hidden" name="contact_id" value="{{ c.contact_id }}"><button class="approve">Keep on {{ c.name }}</button></form>{% endfor %}
+ <span class="muted">Your choice becomes a proposal that clears the others' email; nothing is written until you approve it.</span>
+ {% elif p.kind == "finding" %}
+ <span class="muted">Nothing to approve: fix it in the CRM by hand, then dismiss it.</span>
+ {% elif p.kind == "orphan-decide" %}
+ <a href="/resolve/{{ acct }}"><button type="button" class="approve">Resolve: closed or sold…</button></a>
+ {% else %}
+ <form method="post" action="/p/{{ p.id }}/approve" onsubmit="{% if mode == 'write' %}if (!confirm('Write this proposal to the LIVE CRM? The CRM has no delete.')) return false; {% endif %}this.querySelector('button').disabled=true"><input type="hidden" name="page_mode" value="{{ mode }}"><button class="approve" {% if mode == "read" %}disabled title="read mode"{% endif %}>{{ "Approve: write to the simulated CRM" if mode == "simulate" else ("Approve: WRITE to the live CRM" if mode == "write" else "Approve (disabled in read mode)") }}</button></form>
+ {% if orphan %}<a href="/resolve/{{ acct }}"><button type="button">Resolve now instead: closed or sold…</button></a>{% endif %}
+ <a href="/p/{{ p.id }}/alternative"><button type="button">Reject with an alternative…</button></a>
+ {% endif %}
+ <form method="post" action="/p/{{ p.id }}/reject"><input type="hidden" name="page_mode" value="{{ mode }}"><input name="reason" placeholder="reason{{ '' if orphan else ' (optional)' }}" size="{{ 40 if orphan else 20 }}"> <button class="reject">{{ "Dismiss" if p.kind == "finding" else "Reject" }}{{ ": still Maplecrest" if orphan }}</button>
+ {% if orphan %}<label style="margin-left:6px"><input type="checkbox" name="note_on_account" value="1"> add the reason as a note on the account</label>{% endif %}</form>
+</div>
+<p><span class="reviewnav" style="margin-left:1em"></span></p>
+{% if p.kind == "orphan-decide" %}<p class="muted">This item writes nothing by itself: billing needs the account kept exactly as it is.
+ Resolve it once you know what happened, or reject it if Maplecrest still runs the location.</p>{% endif %}
+{% elif p.kind == "orphan-review" and p.status == "applied" %}
+<p><a href="/resolve/{{ acct }}"><button type="button" class="approve">Resolve this account: closed, sold or still Maplecrest…</button></a></p>
+{% endif %}
+
+<h3>Evidence</h3>
+<div class="grid">
+{% set ev = p.evidence %}
+{% if ev.website %}<div class="card"><b>Website</b> (<a href="{{ ev.website.url }}" target="_blank">source</a>)<br>
+ {{ ev.website.name }}<br>{{ ev.website.street }}, {{ ev.website.city }}, {{ ev.website.state }} {{ ev.website.zip }}<br>
+ Care offerings: {{ ev.website.care_offerings|join(", ") }}<br>Phone: {{ ev.website.phone }} · Administrator: {{ ev.website.administrator }}</div>{% endif %}
+{% if ev.sop %}<div class="card"><b>Change of ownership check</b><br>
+ Lifetime revenue: ${{ "{:,}".format(ev.sop.lifetime_revenue or 0) }}<br>Outstanding accounts receivable: ${{ "{:,}".format(ev.sop.outstanding_ar or 0) }}<br>
+ Decision: <b>{{ "Change of ownership: keep old account, create new" if ev.sop.decision == "chow" else "re-parent existing account" }}</b></div>{% endif %}
+{% if ev.resolution %}<div class="card"><b>Person's decision</b><br>Outcome: {{ ev.resolution.outcome }}<br>{% if ev.resolution.reason %}Reason: {{ ev.resolution.reason }}<br>{% endif %}
+ {% if ev.new_owner %}New owner: {{ ev.new_owner.name }} ({{ ev.new_owner.account_id }}){% endif %}</div>{% endif %}
+{% if ev.survivor %}<div class="card"><b>Surviving account</b>: {{ ev.survivor.account_id }}<br>Chosen because: {{ ev.survivor.why|join("; ") }}</div>{% endif %}
+</div>
+{% macro acct_table(rows, title) %}{% if rows %}<h4>{{ title }}</h4><table>
+<tr><th>Account</th><th>Name</th><th>Parent</th><th>Address</th><th>Care type</th><th>Status</th><th>Revenue</th><th>Accounts receivable</th><th>Phone</th></tr>
+{% for a in rows %}{% set a = a.account if a.account else a %}<tr><td><a href="/account/{{ a.account_id }}">{{ a.account_id }}</a></td><td>{{ a.name }}</td><td>{{ a.parent_name or "—" }}</td>
+<td>{{ a.billing_street }}, {{ a.billing_city }}, {{ a.billing_state }} {{ a.billing_zip }}</td><td>{{ a.care_type }}</td><td>{{ a.status }}</td>
+<td>{{ "{:,}".format(a.lifetime_revenue or 0) }}</td><td>{{ "{:,}".format(a.outstanding_ar or 0) }}</td><td>{{ a.phone }}</td></tr>{% endfor %}</table>{% endif %}{% endmacro %}
+{{ acct_table(p.evidence.matches, "Matched CRM accounts") }}
+{% for m in p.evidence.matches or [] %}<div><code>{{ m.account.account_id }}</code>: {{ m.reasons|join("; ") }}</div>{% endfor %}
+{{ acct_table([p.evidence.account] if p.evidence.account else [], "CRM account") }}
+{{ acct_table(p.evidence.successors, "Other accounts at the same address") }}
+{{ acct_table(p.evidence.near_misses, "Near misses (checked, not matched: different address)") }}
+{{ acct_table(p.evidence.accounts, "Accounts at this address") }}
+{{ acct_table(p.evidence.chain, "The chain of links, in order") }}
+{% set cs = p.evidence.contacts or ([p.evidence.contact] if p.evidence.contact else []) %}
+{% if cs %}<h4>Contact{{ "s" if cs|length > 1 }}</h4><table><tr><th>Contact</th><th>Name</th><th>Title</th><th>Email</th><th>Active</th><th>Account</th></tr>
+{% for c in cs %}<tr><td>{{ c.contact_id }}</td><td>{{ c.name }}</td><td>{{ c.title or "" }}</td><td>{{ c.email or "" }}</td><td>{{ "yes" if c.is_active else ("no" if c.is_active is not none else "") }}</td><td><a href="/account/{{ c.account_id }}">{{ c.account_id }}</a></td></tr>{% endfor %}</table>{% endif %}
+
+{% if audit %}<h3>Audit log for this proposal</h3><table><tr><th>At</th><th>Action</th><th>Account</th><th>Before</th><th>After</th></tr>
+{% for r in audit %}<tr><td>{{ r.at|local }}</td><td>{{ r.op }}</td><td>{{ ("contact " if r.op.startswith("contact-") else "") ~ (r.account_id or "—") }}</td>{% if r.op in ("reject", "dismiss") %}<td colspan="2">nothing written. Reason: {{ (r.response|fromjson).reason or "none given" }}</td>{% else %}<td><code>{{ r.before }}</code></td><td><code>{{ r.after }}</code></td>{% endif %}</tr>{% endfor %}</table>{% endif %}
+<script>
+// Previous / Next: the order of the list the person last opened (kept by the list page in this tab), else the
+// list's default order. From a list of open items, the ones decided since are skipped.
+(function () {
+  const me = {{ p.id }}, all = {{ review_order|tojson }}, open = new Set({{ open_ids|tojson }});
+  const kind = {{ ("findings" if p.kind == "finding" else "proposals")|tojson }};
+  let view = null;
+  try { view = JSON.parse(sessionStorage.getItem("mc-list-" + kind) || "null"); } catch (e) {}
+  if (!view || !view.ids.includes(me)) view = {ids: all, status: "pending", back: null};
+  const ids = (view.status === "pending" || view.status === "open") ? view.ids.filter(i => i === me || open.has(i)) : view.ids;
+  const i = ids.indexOf(me), prev = ids[i - 1], next = ids[i + 1];
+  const left = view.status === "pending" || view.status === "open" ? ids.filter(x => open.has(x)).length : null;
+  const link = (id, text) => id ? `<a href="/p/${id}">${text}</a>` : `<span class="muted">${text}</span>`;
+  const html = link(prev, "‹ Previous") + " · " + link(next, "Next " + kind.slice(0, -1) + " ›") +
+               ` <span class="muted">(${i + 1} of ${ids.length}${left !== null ? `, ${left} still to decide` : ""})</span>`;
+  document.querySelectorAll(".reviewnav").forEach(s => s.innerHTML = html);
+  if (view.back) document.querySelectorAll("a.listback").forEach(a => a.href = view.back);
+})();
+</script>
+{% endif %}{% endblock %}

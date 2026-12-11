@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ a.name }} <code>{{ a.account_id }}</code> {% if is_new %}<span class="kind">created after {{ snapshot_date }}</span>{% endif %}</h2>
+<p>{{ "Simulated CRM record (approvals write here)" if mode == "simulate" else ("LIVE CRM record (approvals WRITE here)" if mode == "write" else ("CRM record as saved (read-only)" if isolated else "Live CRM record (read-only)")) }}{% if mode == "simulate" %}, compared with the CRM the simulation started from (read on {{ seed_time }}).{% else %}, compared with the CRM as saved on {{ snapshot_date }}, before any change.{% endif %}
+</p>
+{% if a.status == "Needs Review" and not a.chow_current_account and not a.duplicate_of_account %}<p><a href="/resolve/{{ a.account_id }}"><button type="button" class="approve">Resolve this Needs Review account…</button></a></p>{% endif %}
+<table><tr><th>Field</th><th>{{ 'Starting point' if mode == 'simulate' else 'Starting copy (' ~ snapshot_date ~ ')' }}</th><th>Now</th></tr>
+{% for k, v in a.items() %}{% set b = base.get(k) %}
+<tr><td>{{ k }}</td><td {% if not is_new and b != v %}class="old"{% endif %}>{{ b if b is not none else "" }}</td>
+<td {% if is_new or b != v %}class="chg"{% endif %} style="white-space:pre-wrap">{% if k in ("parent_id","chow_current_account","duplicate_of_account") and v %}<a href="/account/{{ v }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</td></tr>{% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+<h2>Check the CRM</h2>
+<p>The live CRM now, compared with the CRM as saved on {{ snapshot_date }} (the starting copy) and with the audit log.
+Each difference is marked <b>written by the app</b> when an approval wrote exactly the value the CRM holds now, and
+<b>changed outside the app</b> otherwise (by a person in the CRM, another system, or a later edit).
+<span class="muted">Ignores updated_at. Starting copy: <code>{{ snapshot_name }}</code>.</span></p>
+<p><b>{{ r.by_app }}</b> written by the app · <b>{{ r.outside }}</b> changed outside the app ·
+<b>{{ r.lost|length }}</b> app write(s) the CRM no longer holds · <b>{{ r.missing|length }}</b> record(s) gone from the CRM</p>
+
+<h3>Differences from the starting copy ({{ r.changes|length }})</h3>
+{% if r.changes %}<p><input class="tfilter" id="f-check" data-for="table.check" placeholder="Filter: name, field, value…"> <span class="muted" id="f-check-n"></span></p>{% endif %}
+<table class="sortable check"><tr><th>Record</th><th>Name</th><th>Change</th><th>Who</th></tr>
+{% for c in r.changes %}<tr>
+<td>{% if c.kind == "account" %}<a href="/account/{{ c.id }}">{{ c.id }}</a>{% else %}contact {{ c.id }}{% endif %}</td>
+<td>{{ c.rec.name }}</td>
+<td>{% if c.field is none %}<b>{{ "created" if c.kind == "account" else "added" }}</b>{% if c.kind == "account" %} under {{ c.rec.parent_name or c.rec.parent_id }}{% endif %}{% else %}<code>{{ c.field }}</code>: <span class="old">{{ c.old }}</span> → <span class="chg" style="white-space:pre-wrap">{{ "(empty)" if c.new == "" else c.new }}</span>{% endif %}</td>
+<td data-v="{{ 0 if c.by_app else 1 }}">{% if c.by_app %}written by the app{% if c.row %} (<a href="/p/{{ c.row.proposal_id }}">#{{ c.row.proposal_id }}</a>, {{ c.row.at|local }}){% endif %}{% else %}<b>changed outside the app</b>{% if c.row %} (the app wrote <code>{{ c.app_wrote }}</code> in <a href="/p/{{ c.row.proposal_id }}">#{{ c.row.proposal_id }}</a>){% endif %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">No differences: the CRM is as it was on {{ snapshot_date }}.</td></tr>{% endfor %}</table>
+
+<h3>App writes the CRM no longer holds ({{ r.lost|length }})</h3>
+<table class="sortable"><tr><th>Record</th><th>Field</th><th>The app wrote</th><th>The CRM holds now</th><th>Proposal</th></tr>
+{% for l in r.lost %}<tr><td>{{ l.kind }} {{ l.id }}</td><td><code>{{ l.field }}</code></td><td>{{ l.wrote }}</td>
+<td>{{ "(record gone)" if l.gone else l.now }}</td><td><a href="/p/{{ l.row.proposal_id }}">#{{ l.row.proposal_id }}</a> {{ l.row.at|local }}</td></tr>
+{% else %}<tr><td colspan="5">None: every value the app wrote is still in the CRM.</td></tr>{% endfor %}</table>
+
+{% if r.missing %}<h3>Gone from the CRM ({{ r.missing|length }})</h3>
+<p class="muted">The CRM has no delete, so this should never happen.</p>
+<table><tr><th>Record</th><th>Name</th></tr>{% for m in r.missing %}<tr><td>{{ m.kind }} {{ m.id }}</td><td>{{ m.rec.name }}</td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}
