@@ -1,0 +1,44 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    # Install and test the same way a user would, on Linux and Windows, with the oldest and the newest Python
+    # the packages support. Offline: no CRM token, no network beyond installing packages.
+    # macOS is not tested here: GitHub has few macOS machines, and jobs that waited too long for one failed
+    # without running a test. Every macOS job that did run passed (Python 3.11 and 3.14). To test macOS again,
+    # add macos-latest to the list below.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (install.py, without asking for a token)
+        run: python install.py --no-token --skip-check
+      - name: Start the mock website and CRM API (if the checkout has it)
+        run: |
+          if [ -d mockserver ]; then
+            if [ -f .venv/bin/python ]; then P=.venv/bin/python; else P=.venv/Scripts/python.exe; fi
+            $P -m mockserver --port 8001 > mockserver.log 2>&1 &
+            for i in $(seq 1 60); do
+              $P -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/', timeout=2)" 2>/dev/null && exit 0
+              sleep 1
+            done
+            echo "the mock server did not start"; cat mockserver.log; exit 1
+          fi
+      - name: Tests
+        run: |
+          if [ -f .venv/bin/python ]; then P=.venv/bin/python; else P=.venv/Scripts/python.exe; fi
+          $P -m pytest -q
+      - name: Setup check
+        run: |
+          if [ -f .venv/bin/python ]; then P=.venv/bin/python; else P=.venv/Scripts/python.exe; fi
+          $P -m maplecrest check || true    # no token in CI, so the check reports that one problem
